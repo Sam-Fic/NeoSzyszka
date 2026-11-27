@@ -1,16 +1,32 @@
 name: 🍎 MacOS
+
 on:
   push:
   pull_request:
   schedule:
     - cron: '0 0 * * 2'
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   macos:
-    runs-on: macos-latest
+    name: macOS (${{ matrix.arch }})
+    # Same runner images as the release pipeline (macos-15-intel / macos-14), so a
+    # green CI run means the officially shipped architectures actually compile.
+    # Two images also keep this workflow alive when one of them is starved of
+    # capacity: jobs targeting the arm64 images are queued far longer than Intel.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-14
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
 
@@ -43,5 +59,5 @@ jobs:
       - name: Store
         uses: actions/upload-artifact@v6
         with:
-          name: szyszka-${{ runner.os }}-${{ env.VERS }}
+          name: szyszka-${{ runner.os }}-${{ matrix.arch }}-${{ env.VERS }}
           path: mac_szyszka

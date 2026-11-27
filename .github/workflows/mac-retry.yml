@@ -1,0 +1,61 @@
+name: 🔁 Retry stalled MacOS runs
+
+# A macOS run that is cancelled with zero steps never reached a runner: GitHub
+# could not allocate a hosted macOS machine ("The job was not acquired by Runner
+# of type hosted even after multiple attempts"). Nothing is wrong with the code,
+# so re-queue those runs instead of leaving the scheduled build red. Runs whose
+# steps did execute are treated as real failures and left alone.
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: macos-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Re-queue MacOS runs that never reached a runner
+        run: |
+          set -euo pipefail
+          cutoff="$(date -u -d '36 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          retried=0
+          considered=0
+
+          while IFS=$'\t' read -r id attempt created conclusion; do
+            [[ -z "${id:-}" ]] && continue
+            [[ "$created" < "$cutoff" ]] && continue
+            [[ "$attempt" -ge 3 ]] && continue
+            considered=$((considered + 1))
+
+            jobs_json="$(gh api "repos/$REPO/actions/runs/$id/jobs")"
+            total="$(jq '.jobs | length' <<<"$jobs_json")"
+            stalled="$(jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<<"$jobs_json")"
+
+            if [[ "$total" -gt 0 && "$total" -eq "$stalled" ]]; then
+              echo "::notice::Re-queueing run $id (attempt $attempt, $conclusion): no macOS runner was ever acquired"
+              gh run rerun "$id" || true
+              retried=$((retried + 1))
+            else
+              echo "Leaving run $id alone: its steps did run, so it is a real build failure"
+            fi
+          done < <(gh api "repos/$REPO/actions/workflows/mac.yml/runs?per_page=30" \
+            --jq '.workflow_runs[] | select(.conclusion != null and .conclusion != "success") | [.id, .run_attempt, .created_at, .conclusion] | @tsv')
+
+          {
+            echo "### MacOS retry result"
+            echo "- failed runs considered: $considered"
+            echo "- re-queued: $retried"
+          } >> "$GITHUB_STEP_SUMMARY"
