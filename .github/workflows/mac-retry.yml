@@ -56,7 +56,9 @@ jobs:
 
             if [[ "$total" -gt 0 && "$total" -eq "$stalled" ]]; then
               echo "::notice::Re-queueing run $id (attempt $attempt, $conclusion): no macOS runner was ever acquired"
-              gh run rerun "$id" || true
+              # --repo is required: the workflow working directory is not a git
+              # repository, so gh cannot infer the repository from a remote.
+              gh run rerun "$id" --repo "$REPO" || true
               retried=$((retried + 1))
             else
               echo "Leaving run $id alone: its steps did run, so it is a real build failure"
