@@ -13,17 +13,18 @@ env:
 jobs:
   macos:
     name: macOS (${{ matrix.arch }})
-    # Same runner images as the release pipeline (macos-15-intel / macos-14), so a
+    # Same runner images as the release pipeline (macos-15-intel / macos-15), so a
     # green CI run means the officially shipped architectures actually compile.
     # Two images also keep this workflow alive when one of them is starved of
     # capacity: jobs targeting the arm64 images are queued far longer than Intel.
+    # macos-14 was retired on 2026-11-02; do not reintroduce it.
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: macos-15-intel
             arch: x86_64
-          - runner: macos-14
+          - runner: macos-15
             arch: aarch64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
