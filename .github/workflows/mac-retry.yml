@@ -10,6 +10,12 @@ on:
   schedule:
     - cron: '0 */6 * * *'
   workflow_dispatch:
+    inputs:
+      lookback_hours:
+        description: 'How many hours back to look for stalled runs'
+        required: false
+        default: '36'
+        type: string
 
 permissions:
   actions: write
@@ -26,11 +32,15 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
+      INPUT_LOOKBACK_HOURS: ${{ inputs.lookback_hours }}
     steps:
       - name: Re-queue MacOS runs that never reached a runner
         run: |
           set -euo pipefail
-          cutoff="$(date -u -d '36 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          lookback="${INPUT_LOOKBACK_HOURS:-36}"
+          [[ "$lookback" =~ ^[0-9]+$ ]] || lookback=36
+          cutoff="$(date -u -d "$lookback hours ago" +%Y-%m-%dT%H:%M:%SZ)"
+          echo "Looking at failed runs created after $cutoff"
           retried=0
           considered=0
 
